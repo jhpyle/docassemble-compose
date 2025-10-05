@@ -1,0 +1,199 @@
+services:
+  docassemble:
+    build:
+      context: ./services
+      dockerfile: Dockerfile.core
+    image: docassemble
+    volumes:
+      - app:/app
+      - files:/files
+      - config:/config
+      - ./initial-config.yml:/etc/initial-config.yml
+      - tempdata:/tempdata
+    ports:
+      - "8000:8000"
+      - "5000:5000"
+    depends_on:
+      - redis
+      - db
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    secrets:
+      - initial-creds
+# include if USE_PANDOC
+  pandoc:
+    build:
+      context: ./services
+      dockerfile: Dockerfile.pandoc
+    image: pandocserver
+    volumes:
+      - app:/app
+      - files:/files
+      - tempdata:/tempdata
+    environment:
+      REDIS: redis://:abc123@redis
+      RABBITMQ: pyamqp://user:abc123@rabbitmq
+      PANDOC_ENGINE: lualatex
+    depends_on:
+      - redis
+      - rabbitmq
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# endinclude
+# include if USE_LIBREOFFICE
+  libreoffice:
+    build:
+      context: ./services
+      dockerfile: Dockerfile.libreoffice
+    image: libreofficeserver
+    volumes:
+      - app:/app
+      - files:/files
+      - tempdata:/tempdata
+    environment:
+      REDIS: redis://:abc123@redis
+      RABBITMQ: pyamqp://user:abc123@rabbitmq
+    depends_on:
+      - redis
+      - rabbitmq
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# endinclude
+# include if USE_TESSERACT
+  tesseract:
+    build:
+      context: ./services
+      dockerfile: Dockerfile.tesseract
+    image: tesseractserver
+    volumes:
+      - app:/app
+      - files:/files
+      - tempdata:/tempdata
+    environment:
+      REDIS: redis://:abc123@redis
+      RABBITMQ: pyamqp://user:abc123@rabbitmq
+    depends_on:
+      - redis
+      - rabbitmq
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# endinclude
+  nginx:
+    image: nginx:latest
+    ports:
+      - "80:80"
+# include if USE_HTTPS
+      - "443:443"
+# endinclude
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
+      - app:/app:ro
+      - files:/files:ro
+      - tempdata:/tempdata:ro
+# include if USE_HTTPS
+      - certbot-certs:/etc/letsencrypt      
+      - certbot-www:/var/www/certbot
+# endinclude
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# include if USE_HTTPS
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - certbot-certs:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 1d & wait $${!}; done;'"
+    depends_on:
+      - nginx
+    environment:
+      - CERTBOT_EMAIL=admin@example.com
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# endinclude
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    ports:
+      - "3000:3000"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+  redis:
+    image: redis:8
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --requirepass abc123
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+  rabbitmq:
+    image: rabbitmq:latest
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: abc123
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+  db:
+    image: postgres:18.0
+    restart: always
+    environment:
+      POSTGRES_DB: docassemble
+      POSTGRES_USER: docassemble
+      POSTGRES_PASSWORD: abc123
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  app:
+  files:
+  config:
+  redis_data:
+  rabbitmq_data:
+  pg_data:
+  tempdata:
+# include if USE_HTTPS
+  certbot-certs:
+  certbot-www:
+# endinclude
+secrets:
+  initial-creds:
+    file: initial-creds.sh

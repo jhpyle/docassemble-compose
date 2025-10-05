@@ -1,0 +1,50 @@
+FROM ubuntu:24.04
+
+COPY docassemble-webapp /tmp/docassemble-webapp
+
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm \
+apt-get -q -y update \
+&& ln -snf /usr/share/zoneinfo/America/New_York /etc/localtime \
+&& echo America/New_York > /etc/timezone \
+&& apt-get -q -y install python3-pip \
+&& cd /tmp/docassemble-webapp \
+&& pip install --break-system-packages . \
+&& cd /tmp \
+&& rm -rf /tmp/docassemble-webapp \
+&& mkdir -p /var/www \
+&& chown -R www-data:www-data /var/www \
+&& chsh -s /bin/bash www-data \
+&& mkdir -p /tempdata \
+&& chmod 1777 /tempdata
+
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm \
+apt-get -q -y install libreoffice \
+  default-jre \
+  libreoffice-java-common
+
+USER www-data
+
+COPY --chown=www-data:www-data prime_files/sample.docx /tmp/sample.docx
+
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm HOME=/var/www \
+libreoffice --headless --invisible --convert-to docx /tmp/sample.docx --outdir /tmp \
+&& rm -f /tmp/sample.docx /tmp/sample.pdf
+
+COPY Module1.xba /var/www/.config/libreoffice/4/user/basic/Standard/Module1.xba
+
+USER root
+
+COPY docassemble-libreoffice /tmp/docassemble-libreoffice
+
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm \
+&& cd /tmp/docassemble-libreoffice \
+&& pip install --break-system-packages . \
+&& cd / \
+&& rm -rf /tmp/docassemble-libreoffice
+
+USER www-data
+
+ENV HOME=/var/www
+
+CMD ["celery", "-A", "docassemble.webapp.worker", "worker", "--loglevel=INFO", "--concurrency=1", "--queues=libreoffice", "--hostname=libreofficeworker@%h"]
+    

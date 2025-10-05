@@ -1,0 +1,97 @@
+FROM ubuntu:24.04
+
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm \
+apt-get -q update \
+&& apt-get -q -y upgrade \
+&& apt-get -q -y dist-upgrade  \
+&& apt-get -q -y autoremove \
+&& ln -snf /usr/share/zoneinfo/America/New_York /etc/localtime \
+&& echo America/New_York > /etc/timezone \
+&& apt-get -q -y --no-install-recommends install \
+     build-essential \
+     cron \
+     curl \
+     git \
+     imagemagick \
+     inotify-tools \
+     less \
+     libcairo2 \
+     libldap2-dev \
+     libsasl2-dev \
+     libzbar0 \
+     locales \
+     nano \
+     pdftk-java \
+     poppler-utils \
+     python3-dev \
+     python3-venv \
+     qpdf \
+     tzdata \
+     unzip \
+     wget \
+&& mkdir -p \
+     /app/venv \
+     /files \
+     /config \
+     /app/log \
+     /var/www/.pip \
+     /var/www/.cache \
+&& chown -R www-data:www-data /var/www \
+&& chsh -s /bin/bash www-data \
+&& echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen \
+&& locale-gen \
+&& update-locale \
+&& sed -i 's/<policy domain="coder" rights="none" pattern="PDF" \/>/<policy domain="coder" rights="read | write" pattern="PDF" \/>/' /etc/ImageMagick-6/policy.xml
+
+COPY core/docassemble.ini /app/docassemble.ini
+COPY core/run.sh /app/run.sh
+COPY core/run-www.sh /app/run-www.sh
+COPY core/cron.sh /app/cron.sh
+COPY core/crontab /etc/crontab
+COPY docassemble-pandoc /tmp/docassemble-pandoc
+COPY docassemble-libreoffice /tmp/docassemble-libreoffice
+COPY docassemble-tesseract /tmp/docassemble-tesseract
+
+RUN \
+chown -R www-data:www-data /app \
+&& chown -R www-data:www-data /config \
+&& chown -R www-data:www-data /files \
+&& chown -R www-data:www-data /tmp/docassemble-pandoc \
+&& chown -R www-data:www-data /tmp/docassemble-libreoffice \
+&& chown -R www-data:www-data /tmp/docassemble-tesseract \
+&& chmod og-w /etc/crontab \
+&& mkdir -p /tempdata \
+&& chmod 1777 /tempdata
+
+USER www-data
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm LC_CTYPE=C.UTF-8 LANG=C.UTF-8 \
+bash -c \
+"python3 -m venv /app/venv \
+&& source /app/venv/bin/activate \
+&& pip install --upgrade pip==25.2 \
+&& pip install uwsgi docassemble.webapp \
+&& pip show docassemble.webapp | grep Version | cut -d' ' -f2 > /app/system_version.txt \
+&& python -m docassemble.webapp.nltkdownload \
+&& cd /var/www/nltk_data/corpora \
+&& unzip -o wordnet.zip \
+&& unzip -o omw-1.4.zip \
+&& cd /tmp/docassemble-pandoc \
+&& pip install . \
+&& cd /tmp/docassemble-libreoffice \
+&& pip install . \
+&& cd /tmp/docassemble-tesseract \
+&& pip install . \
+&& cd /tmp \
+&& rm -rf docassemble-pandoc docassemble-libreoffice docassemble-tesseract"
+
+ENV DA_CONFIG_FILE=/config/config.yml \
+    TMPDIR=/tempdata
+
+WORKDIR /app
+
+EXPOSE 8000
+EXPOSE 5000
+
+USER root
+
+CMD ["/bin/bash", "/app/run.sh"]

@@ -1,0 +1,5 @@
+docker-compose.yml
+initial-config.yml
+nginx.conf
+initial-creds.sh
+.env

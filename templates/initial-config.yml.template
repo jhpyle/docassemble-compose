@@ -1,0 +1,91 @@
+# include if USE_HTTPS
+external hostname: example.com
+behind https load balancer: true
+# endinclude
+url root: http://localhost
+secretkey: tpNz3v3lQgVwCigxsYSVPAZhdrYKAzVB
+debug: true
+enable playground: true
+allow demo: true
+exitpage: https://docassemble.org
+default title: docassemble
+default short title: doc
+mail:
+  username: null
+  password: null
+  server: localhost
+  default sender: '"Administrator" <no-reply@example.com>'
+server administrator email: support@example.com
+default interview: docassemble.base:data/questions/default-interview.yml
+language: en
+locale: en_US.utf8
+words:
+  - docassemble.base:data/sources/us-words.yml
+maximum content length: 26214400
+allow non-idempotent questions: false
+restrict input variables: true
+new markdown to docx: true
+new template markdown behavior: true
+google:
+  use places api new: true
+enable unoconv: false
+allow configuration editing: true
+default icons: font awesome
+javascript defer: true
+use nginx to serve files: true
+redis: redis://:abc123@redis
+rabbitmq: pyamqp://user:abc123@rabbitmq
+gotenberg:
+  enable: true
+  url: http://gotenberg:3000
+packages: /app/venv
+uploads: /files
+log: /app/log
+ready file: /app/docassemble.restart
+webapp: /app/docassemble.restart
+version file: /app/system_version.txt
+log to std: true
+allow log viewing: false
+pandoc: false
+expose websockets: true
+libreoffice: false
+# include if USE_PANDOC
+pandoc with celery: true
+# endinclude
+# include if USE_LIBREOFFICE
+libreoffice with celery: true
+# endinclude
+# include if USE_TESSERACT
+tesseract with celery: true
+# endinclude
+celery modules:
+# include if USE_PANDOC
+  - docassemble.pandoc.tasks
+# endinclude
+# include if USE_LIBREOFFICE
+  - docassemble.libreoffice.tasks
+# endinclude
+# include if USE_TESSERACT
+  - docassemble.tesseract.tasks
+# endinclude
+celery task routes:
+# include if USE_PANDOC
+  docassemble.pandoc.tasks.run_pandoc:
+    queue: pandoc
+# endinclude
+# include if USE_LIBREOFFICE
+  docassemble.libreoffice.tasks.run_libreoffice:
+    queue: libreoffice
+# endinclude
+# include if USE_TESSERACT
+  docassemble.tesseract.tasks.run_tesseract:
+    queue: tesseract
+  docassemble.tesseract.tasks.run_gs:
+    queue: tesseract
+# endinclude
+db:
+  prefix: postgresql+psycopg2://
+  name: docassemble
+  user: docassemble
+  password: abc123
+  host: db
